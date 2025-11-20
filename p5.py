@@ -17,43 +17,41 @@ def main():
 
     fail = False                                                        # Flag for if program errored (tried to divide by zero)
     bestWeights = [0] * len(weights)                                    # Init previous weights for later
+    bestFitness = 0                                                     # Init best fitness for later
     for i in range(g := generations):
         setProgram(f, weights, pvars, program)
-        #print(f'{i+1}/{g} ' + '█'*(n := int((i * 100) / g)) + '░'*(99-n) + ' '*(len(str(g-i))-1) + '\r', end='')
+        print(f'{i+1}/{g} ' + '█'*(n := int((i * 100) / g)) + '░'*(99-n) + ' '*(len(str(g-i))-1) + '\r', end='')
         for j in range(trials):
             ioblos = j * iobl # IO block length offset
             pvars[0:nin] = io[ioblos:ioblos+nin] # Set the allocated slots in the program namespace to the generated trial inputs
             try:
                 for line in program:
                     line()
-            except ZeroDivisionError:
+            except (ZeroDivisionError, ValueError, OverflowError, MemoryError):
                 fail = True
-                print('FAIL')
                 break
-            print(pvars[-1])
             for k in range(nout):
                 outs[j*nout+k] = pvars[-nout+k][0]
             for k in range(nout):
                 fitnessah[i] -= abs(io[ioblos+nin+k][0] - outs[j*nout+k])
-            print(getText(weights, io, outs))
-        print(outs)
-        fitness = fitnessah[-1]
-        if i > 0 and (fitnessah[-2] > fitness or fail): # If prev gen is more fit or program error then revert
+        fitness = fitnessah[i]
+        if i > 0 and (fitnessah[i-1] > fitness or fail): # If prev gen is more fit or program error then revert
             weights = bestWeights
-            bestFitnessah[i] = prevFitness
-            print('REVERT')
+            bestFitnessah[i] = bestFitness
         else:
             bestWeights = weights
             bestOuts = outs.copy()
-            prevFitness = fitness
+            bestFitness = fitness
             bestFitnessah[i] = fitness
         fail = False
         r = random.randint(0, len(weights)-1)
         weights[r] = random.randint(0, maxWeights[r])
-    
-    
 
-    print(getText(bestWeights, io, bestOuts))
+    print(getText(bestWeights, io, bestOuts, bestFitnessah[-1]))
+    plt.plot(bestFitnessah)
+    plt.xlabel("Generations")
+    plt.ylabel("Fitness")
+    plt.show()
 
 
 def setProgram(f, weights, pvars, program):
@@ -83,34 +81,35 @@ def getMaxWeights():
         weights[i*wlen:(i+1)*wlen] = (Sl, Ll, Al, Vl, Vl, Vl, Vl)
     return weights
 
-def getText(weights, io, outs):
-    t = ''
+def getText(weights, io, outs, fitness):
+    t = '\n'
     pvars = [['in_1'], ['in_2']] + [[chr(65+i)] for i in range(plen)]
     program = [lambda: ''] * plen
     setProgram(pf, weights, pvars, program)
     for line in program:
         t += line() + '\n'
     t += f'return {pvars[len(pvars)-1][0]}\n'
+    t += f'\nFitness = {fitness}\n'
     for i in range(trials):
-        t += '\n'
         os = i * (nin + nout) # Offset
         for j in range(nin):
             t += f'in_{j+1} = {io[os+j][0]}; '
         for j in range(nout):
-            t += f'intended_out_{j+1} = {io[os+nin+j][0]}; '
+            t += f'expected_out_{j+1} = {io[os+nin+j][0]}; '
         for j in range(nout):
-            t += f'real_out_{j+1} = {outs[i*nout+j]}; '
+            t += f'actual_out_{j+1} = {outs[i*nout+j]}; '
+        t += '\n'
     return t
 
 
-random.seed(0)
+#random.seed(0)                             # Set random seed for testing
 wlen = len(getStructure(f, lambda _: None)) # Length of weights for a single line
 nin = 2                                     # Number of program inputs
 nout = 1                                    # Number of program outputs
 plen = 10                                   # Program length
 dirmax = 10                                 # Maximum number allowed to appear in a program as a constant - Also bound on trials values
 trials = 3                                  # Number of input/output sets used to test a program
-generations = 100                           # Evolution generations
+generations = 1000                          # Evolution generations
 maxWeights = getMaxWeights()                # Get and remember max possible weights for later evolution
 
 main()
